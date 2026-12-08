@@ -14,11 +14,10 @@ In 2024, Anthropic published [Building Effective Agents](https://www.anthropic.c
 It separates agentic systems into two groups: **workflows**, where LLMs and tools follow paths defined in code, and **agents**, where the LLM directs its own process.
 It also describes the workflow patterns that appear most often in the solutions Anthropic has worked on.
 
-This post is hands-on. Instead of discussing theory, we will implement each workflow pattern in Java, using Quarkus LangChain4j for the LLM calls and Quarkus Flow to orchestrate them.
-Fully autonomous agents are out of scope for now; they deserve a post of their own.
+In this post, we implement each workflow pattern in Java, using Quarkus LangChain4j for the LLM calls and Quarkus Flow to orchestrate them.
 
-This is the first part of a two-part series. In this part, we orchestrate the LLM calls explicitly with the Quarkus Flow DSL.
-In part 2, we will implement the same patterns with the LangChain4j agentic annotations, backed by Quarkus Flow.
+This is the first part of a series about building agentic systems with Quarkus. In this part, we orchestrate the LLM calls explicitly with the Quarkus Flow DSL.
+In the next parts, we will implement the same patterns with the LangChain4j agentic annotations, take these workflows to production, and move on to fully autonomous agents.
 
 By the end of this post, you will know how to:
 
@@ -45,7 +44,6 @@ quarkus create app guru.quarkus:building-effective-agents -xrest-jackson
 ```
 
 This command creates a Quarkus project with the [REST Jackson](https://quarkus.io/guides/rest#what-is-quarkus-rest) extension installed.
-
 
 Let us add the Quarkus Flow and Quarkus LangChain4J BOMs into the `pom.xml` file:
 
@@ -226,7 +224,7 @@ public interface TicketClassifierAgent {
 }
 ```
 
-Each category has its own specialized agent. They are very similar; the only difference is the system message.
+Each category has its own specialized agent. They are very similar. The only difference is the system message.
 
 ```java
 package guru.quarkus.workflwos.routing;
@@ -462,7 +460,7 @@ The `aggregate` task receives this array as a `JsonNode`, sorts the reviews by b
 
 ### 4.4. Orchestrator-Workers
 
-In the orchestrator-workers workflow, a central LLM (the orchestrator) breaks the task down dynamically, delegates the subtasks to worker LLMs, and the results are synthesized at the end. The key difference from parallelization is that the subtasks are not defined in code; the orchestrator decides them based on the input.
+In the orchestrator-workers workflow, a central LLM (the orchestrator) breaks the task down dynamically, delegates the subtasks to worker LLMs, and the results are synthesized at the end. The key difference from parallelization is that the subtasks are not defined in code. The orchestrator decides them based on the input.
 
 <img src="orchestrator-workers.webp" alt="Orchestrator-workers in OrchestratorWorkersFlow: the OrchestratorAgent plans the article sections, the write forEach task calls the WorkerAgent once per section, and the synthesize task joins the drafts into the article" width="1600" height="753" loading="lazy"/>
 
@@ -741,7 +739,7 @@ public class EvaluatorOptimizerFlow extends Flow {
 }
 ```
 
-The `review` task uses `switchWhenOrElse` to go back to the `translate` task while the evaluator asks for a revision, and ends the workflow otherwise. The `MAX_ATTEMPTS` limit is important; without it, a strict evaluator could keep the loop running (and spending tokens) forever.
+The `review` task uses `switchWhenOrElse` to go back to the `translate` task while the evaluator asks for a revision, and ends the workflow otherwise. The `MAX_ATTEMPTS` limit is important. Without it, a strict evaluator could keep the loop running (and spending tokens) forever.
 
 ## 5. Running the Workflows
 
@@ -867,152 +865,11 @@ curl -X POST http://localhost:8080/workflows/evaluator-optimizer \
 
 ## 6. Best Practices
 
-The examples in this post run in memory and finish in a few seconds. This is fine for learning, but production asks for more.
-When a workflow calls an LLM several times, you need to know what happened in each step, how long it took, which steps fail, and what happens when the application restarts in the middle of an execution.
-This is where Quarkus Flow goes beyond orchestration.
-
-### 6.1. Start Simple
-
 Anthropic recommends "finding the simplest solution possible, and only increasing complexity when needed".
 Before adding a new pattern, check whether a single LLM call with a good prompt is enough.
 When you do need a workflow, keep each agent focused on a single job, like the agents in this post, and always limit loops, like `MAX_ATTEMPTS` in the evaluator-optimizer.
 
-### 6.2. Durability
-
-By default, Quarkus Flow executes workflows entirely in memory. If the application crashes, restarts, or is scaled down, the running instances are lost, together with the LLM calls (and tokens) already spent on them.
-
-With a persistence provider, Quarkus Flow writes the workflow state to a datastore every time a task completes or pauses. When the application starts again, it resumes the interrupted instances from their last checkpoint. Quarkus Flow provides Redis, JPA, and MVStore providers. For example, to use Redis:
-
-```xml
-<dependency>
-    <groupId>io.quarkiverse.flow</groupId>
-    <artifactId>quarkus-flow-redis</artifactId>
-</dependency>
-```
-
-If some workflows do not need persistence, you can exclude them with the `quarkus.flow.persistence.exclude-workflows` property. For a hands-on guide, see [Durable Workflows with Quarkus Flow](/posts/durable-workflows-with-quarkus-flow).
-
-### 6.3. Observability
-
-Quarkus Flow offers three complementary ways to see what your workflows are doing:
-
-- **Execution tracing**: logs a line every time a workflow or task starts, completes, or fails, with the workflow instance ID in the MDC. It is enabled by default in dev and test modes, and disabled in production. Enable it with `quarkus.flow.tracing.enabled=true`, and combine it with JSON logging (`quarkus-logging-json`) to filter the logs by instance ID in tools like Kibana, Datadog, or Loki.
-- **Metrics**: add the `quarkus-micrometer-registry-prometheus` dependency, and Quarkus Flow exposes meters such as `quarkus_flow_workflow_faulted_total` and `quarkus_flow_task_started_total`, tagged by workflow and task. Since every task in this post is an LLM call, you can see which step fails most and how often each one runs.
-- **OpenTelemetry**: add the `quarkus-flow-opentelemetry` dependency, and each workflow instance produces a span, with one child span per task. This extension is in tech preview.
-
-### 6.4. Auditing
-
-LLMs are not deterministic. When a customer asks why the support workflow answered a ticket in a certain way, "the model decided" is not a good answer. You need a record of every execution.
-
-Quarkus Flow can emit every workflow and task lifecycle event (`workflow.instance.started`, `workflow.task.started`, `workflow.instance.faulted`, and so on) as structured JSON logs. A log forwarder, like Fluent Bit or Vector, then ships these events to PostgreSQL, Elasticsearch, S3, or any other destination, without coupling your application to the storage:
-
-```properties
-quarkus.flow.structured-logging.enabled=true
-quarkus.flow.structured-logging.include-task-payloads=true
-
-quarkus.log.handler.file."FLOW_EVENTS".enable=true
-quarkus.log.handler.file."FLOW_EVENTS".format=%s%n
-quarkus.log.handler.file."FLOW_EVENTS".path=target/quarkus-flow-events.log
-quarkus.log.category."io.quarkiverse.flow.structuredlogging".handlers=FLOW_EVENTS
-quarkus.log.category."io.quarkiverse.flow.structuredlogging".use-parent-handlers=false
-```
-
-By default, workflow payloads are included and task payloads are excluded. Including task payloads records the output of each LLM call, which is what an audit trail usually needs. Keep in mind that these payloads may contain personal or sensitive data, and that large payloads are truncated (10 KB by default). See the [structured logging guide](https://docs.quarkiverse.io/quarkus-flow/dev/structured-logging.html) for the full list of events and options.
-
-### 6.5. Handling the Workflow Lifecycle Programmatically
-
-Logs are great for operations, but sometimes you need the execution data inside your application. For example, to store each LLM call in your own audit table, to show the progress of a workflow in a UI, or to trigger business logic when a task finishes.
-
-For this, Quarkus Flow lets you implement a listener and expose it as a CDI bean. Quarkus Flow discovers the bean at build time and calls it on every workflow and task lifecycle event, such as `onWorkflowStarted`, `onWorkflowCompleted`, `onWorkflowFailed`, `onTaskStarted`, `onTaskCompleted`, and `onTaskFailed`. There are two interfaces: `WorkflowExecutionListener`, whose methods return `void`, and `WorkflowExecutionCompletableListener`, whose methods return a `CompletableFuture`, for listeners that do asynchronous work. Both provide default methods, so you only override the events you care about.
-
-Each event gives you typed access to the execution: the workflow definition, the instance ID, and, for task events, the task name, its input, its output, and when it started and completed. Since every task in this post wraps an LLM call, the task input and output are exactly the prompt data and the model answer.
-
-Let us record every task execution in an audit trail. First, the `AuditEntry` record:
-
-```java
-package guru.quarkus.audit;
-
-import java.time.Instant;
-
-public record AuditEntry(String instanceId, String workflow, String task,
-                         Object input, Object output, String error,
-                         Instant startedAt, Instant finishedAt) {
-}
-```
-
-The `AuditTrail` keeps the entries in memory to keep the example short. In a real application, this is where you would write with a reactive database client, send a message to Kafka, or call your audit system, all of which can return a `CompletionStage`:
-
-> [!TIP]
-> If you only need to send the lifecycle events to a broker, you do not need to write this code. With a Quarkus Messaging connector on the classpath (like `quarkus-messaging-kafka`), set `quarkus.flow.messaging.lifecycle-enabled=true`, and Quarkus Flow publishes the workflow and task lifecycle events as CloudEvents to the `flow-lifecycle-out` channel. Map this channel to a Kafka topic or an AMQP address with the usual MicroProfile Reactive Messaging properties, and other applications can consume the events. See the [messaging guide](https://docs.quarkiverse.io/quarkus-flow/dev/messaging.html) for details.
-
-```java
-package guru.quarkus.audit;
-
-import jakarta.enterprise.context.ApplicationScoped;
-
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.CopyOnWriteArrayList;
-
-@ApplicationScoped
-public class AuditTrail {
-
-    private final List<AuditEntry> entries = new CopyOnWriteArrayList<>();
-
-    public CompletionStage<Void> record(AuditEntry entry) {
-        return CompletableFuture.runAsync(() -> entries.add(entry));
-    }
-
-    public List<AuditEntry> entries() {
-        return List.copyOf(entries);
-    }
-}
-```
-
-And finally, the listener. Since `AuditTrail` is asynchronous, it implements `WorkflowExecutionCompletableListener` and returns the future of each write:
-
-```java
-package guru.quarkus.audit;
-
-import io.serverlessworkflow.impl.lifecycle.TaskCompletedEvent;
-import io.serverlessworkflow.impl.lifecycle.TaskFailedEvent;
-import io.serverlessworkflow.impl.lifecycle.WorkflowExecutionCompletableListener;
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.inject.Inject;
-
-import java.util.concurrent.CompletableFuture;
-
-@ApplicationScoped
-public class AuditListener implements WorkflowExecutionCompletableListener {
-
-    @Inject
-    AuditTrail auditTrail;
-
-    @Override
-    public CompletableFuture<?> onTaskCompleted(TaskCompletedEvent event) {
-        var task = event.taskContext();
-        return auditTrail.record(new AuditEntry(
-                event.workflowContext().instanceData().id(),
-                event.workflowContext().definition().id().name(),
-                task.taskName(),
-                task.input().asJavaObject(),
-                task.output().asJavaObject(),
-                null,
-                task.startedAt(),
-                task.completedAt())).toCompletableFuture();
-    }
-}
-```
-
-After a prompt chaining execution, the audit trail has one entry for the `marketing` task, 
-with the product info as input and the marketing copy as output, and one entry for the `translation` task, 
-with the marketing copy as input and the translated copy as output.
-
-Because the listener returns a `CompletableFuture`, it does not block the workflow thread while the entry is written. 
-Keep in mind that Quarkus Flow still waits for the future to complete before moving on to the next task. 
-This guarantees that every task is recorded before the workflow moves forward, but a slow audit system still adds latency to the workflow. 
-If a write fails, Quarkus Flow logs the error and the workflow continues.
+The examples in this post run in memory and finish in a few seconds. In production, you also need durability, observability, and an audit trail of every LLM call. Quarkus Flow provides all of them, and they are the subject of a future part of this series.
 
 ## 7. Conclusion
 
@@ -1023,15 +880,16 @@ In this first part, we implemented the workflow patterns from Building Effective
 - Parallelization, with `fork` running independent reviews at the same time
 - Orchestrator-workers, with `forEach` iterating over subtasks planned by an LLM
 - Evaluator-optimizer, with `switchWhenOrElse` creating a bounded feedback loop
-- Durability, observability, and auditing for running these workflows in production
-- Workflow execution listeners to handle the lifecycle and the task data programmatically
 
-Quarkus LangChain4j turns each LLM call into a typed Java method, and Quarkus Flow turns the calls into explicit, observable, and durable workflows.
+Quarkus LangChain4j turns each LLM call into a typed Java method, and Quarkus Flow turns the calls into explicit workflows.
 
 ### 7.1. Next Steps
 
-- Part 2 of this series, where we implement the same workflow patterns with the LangChain4j agentic annotations, backed by Quarkus Flow (coming soon)
-- Fully autonomous agents, where the LLM directs its own process and tool usage (coming in a future post)
+The next parts of this series will cover:
+
+- The same workflow patterns with the LangChain4j agentic annotations, backed by Quarkus Flow
+- Taking agentic workflows to production with durability, observability, and auditing
+- Fully autonomous agents, where the LLM directs its own process and tool usage
 
 ### 7.2. Further Reading
 
