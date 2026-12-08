@@ -25,6 +25,19 @@ By the end of this post, you will know how to:
 - Pass data between LLM calls with Java records
 - Start each workflow through a REST endpoint
 
+### 1.1. Quarkus LangChain4j and Quarkus Flow
+
+[Quarkus LangChain4j](https://docs.quarkiverse.io/quarkus-langchain4j/dev/index.html) brings [LangChain4j](https://docs.langchain4j.dev/) to Quarkus and is the go-to extension for talking to LLMs from a Quarkus application.
+You declare an interface annotated with `@RegisterAiService`, describe the prompt with annotations, and inject it like any other CDI bean.
+The method return type can be a `String`, an enum, or a record, and Quarkus LangChain4j maps the model answer to it.
+Every agent in this post is one of these interfaces.
+
+[Quarkus Flow](/posts/a-brief-introduction-to-quarkus-flow) is a lightweight workflow engine for Quarkus, built on the [Open Workflow Specification](https://open-workflow-specification.org/), a CNCF sandbox project.
+You describe a workflow with a fluent Java DSL (or YAML), as a list of tasks, and Quarkus Flow runs it inside your application, with no external orchestration server.
+It provides the building blocks that the patterns need, such as running tasks in sequence, branching, running branches in parallel, iterating, and looping.
+
+In short, Quarkus LangChain4j turns each LLM call into a typed Java method, and Quarkus Flow decides when each call runs and what data it receives.
+
 ## 2. Prerequisites
 
 Before starting this tutorial, ensure you have:
