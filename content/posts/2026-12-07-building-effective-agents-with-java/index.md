@@ -93,7 +93,7 @@ quarkus.langchain4j.ollama.chat-model.model-id=qwen3:8b
 
 This is the simplest pattern. It splits a task into a sequence of steps, where the output of each step becomes the input of the next one, until the final step produces the result.
 
-<img src="prompt-chaining.webp" alt="Prompt chaining in PromptChainingFlow: the product info goes to the MarketingAgent in the marketing task, its marketing copy goes to the TranslationAgent in the translation task, which returns the translated copy" width="1600" height="474" loading="lazy"/>
+<img src="/posts/agentic-workflow-patterns-with-quarkus-flow-and-quarkus-langchain4j-part-1/prompt-chaining.webp" alt="Prompt chaining in PromptChainingFlow: the product info goes to the MarketingAgent in the marketing task, its marketing copy goes to the TranslationAgent in the translation task, which returns the translated copy" width="1600" height="474" loading="lazy"/>
 
 Use when: It is ideal "where the task can be easily and cleanly decomposed into fixed subtasks".
 
@@ -185,7 +185,7 @@ public class PromptChainingFlow extends Flow {
 
 Routing classifies an input and sends it to a specialized follow-up task. Each specialized task has its own prompt, so improving the answer for one category does not hurt the others.
 
-<img src="routing.webp" alt="Routing in RoutingFlow: the TicketClassifierAgent classifies the ticket in the classify task, and the route task sends it to the BillingAgent, the TechnicalSupportAgent, or, by default, the GeneralSupportAgent, which returns the answer" width="1600" height="803" loading="lazy"/>
+<img src="/posts/agentic-workflow-patterns-with-quarkus-flow-and-quarkus-langchain4j-part-1/routing.webp" alt="Routing in RoutingFlow: the TicketClassifierAgent classifies the ticket in the classify task, and the route task sends it to the BillingAgent, the TechnicalSupportAgent, or, by default, the GeneralSupportAgent, which returns the answer" width="1600" height="803" loading="lazy"/>
 
 Use when: It works well for "complex tasks where there are distinct categories that are better handled separately".
 
@@ -357,7 +357,7 @@ The `classify` task returns a `ClassifiedTicket`, and the `route` task uses `swi
 
 In parallelization, LLMs work on a task at the same time and their outputs are aggregated programmatically. The article describes two variations: **sectioning**, where a task is split into independent subtasks, and **voting**, where the same task runs several times to get diverse outputs.
 
-<img src="parallelization.webp" alt="Parallelization in ParallelizationFlow: the review fork task sends the code to three CodeReviewerAgent calls in parallel, for security, performance, and readability, and the aggregate task combines the map of reviews into a report" width="1600" height="803" loading="lazy"/>
+<img src="/posts/agentic-workflow-patterns-with-quarkus-flow-and-quarkus-langchain4j-part-1/parallelization.webp" alt="Parallelization in ParallelizationFlow: the review fork task sends the code to three CodeReviewerAgent calls in parallel, for security, performance, and readability, and the aggregate task combines the map of reviews into a report" width="1600" height="803" loading="lazy"/>
 
 Use when: It is effective when "the divided subtasks can be parallelized for speed", or when multiple perspectives are needed.
 
@@ -462,7 +462,7 @@ The `aggregate` task receives this array as a `JsonNode`, sorts the reviews by b
 
 In the orchestrator-workers workflow, a central LLM (the orchestrator) breaks the task down dynamically, delegates the subtasks to worker LLMs, and the results are synthesized at the end. The key difference from parallelization is that the subtasks are not defined in code. The orchestrator decides them based on the input.
 
-<img src="orchestrator-workers.webp" alt="Orchestrator-workers in OrchestratorWorkersFlow: the OrchestratorAgent plans the article sections, the write forEach task calls the WorkerAgent once per section, and the synthesize task joins the drafts into the article" width="1600" height="753" loading="lazy"/>
+<img src="/posts/agentic-workflow-patterns-with-quarkus-flow-and-quarkus-langchain4j-part-1/orchestrator-workers.webp" alt="Orchestrator-workers in OrchestratorWorkersFlow: the OrchestratorAgent plans the article sections, the write forEach task calls the WorkerAgent once per section, and the synthesize task joins the drafts into the article" width="1600" height="753" loading="lazy"/>
 
 Use when: It is well-suited for "complex tasks where you can't predict the subtasks needed".
 
@@ -596,7 +596,7 @@ Note that `forEach` runs the iterations sequentially. If the subtasks are indepe
 
 In the evaluator-optimizer workflow, one LLM call generates a response while another evaluates it and provides feedback in a loop.
 
-<img src="evaluator-optimizer.webp" alt="Evaluator-optimizer in EvaluatorOptimizerFlow: the TranslatorAgent translates the text in the translate task, the EvaluatorAgent evaluates it in the evaluate task, and the review task goes back to the TranslatorAgent while the verdict is REVISE and there are fewer than three attempts, otherwise it returns the translation" width="1600" height="613" loading="lazy"/>
+<img src="/posts/agentic-workflow-patterns-with-quarkus-flow-and-quarkus-langchain4j-part-1/evaluator-optimizer.webp" alt="Evaluator-optimizer in EvaluatorOptimizerFlow: the TranslatorAgent translates the text in the translate task, the EvaluatorAgent evaluates it in the evaluate task, and the review task goes back to the TranslatorAgent while the verdict is REVISE and there are fewer than three attempts, otherwise it returns the translation" width="1600" height="613" loading="lazy"/>
 
 Use when: It is particularly effective "when we have clear evaluation criteria", and when iterative refinement provides measurable value.
 
