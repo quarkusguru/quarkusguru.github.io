@@ -3,6 +3,9 @@ name: Roq Site Deploy
 on:
   push:
     branches: [ main ]
+  schedule:
+    # Mondays at 09:05 in Sao Paulo (UTC-3), to publish posts dated 09:00
+    - cron: '5 12 * * 1'
   workflow_dispatch:
 
 permissions:
