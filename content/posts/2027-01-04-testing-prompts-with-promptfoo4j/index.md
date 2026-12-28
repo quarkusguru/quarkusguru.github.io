@@ -13,7 +13,9 @@ Most of the code we test is **deterministic**. The same input gives the same out
 
 This makes a prompt hard to test, even though it is part of your application. We cannot compare the answer with a fixed text, but we can check the rules that every good answer must follow, such as "mentions the customer" or "has at most 60 words". Reading a few answers by hand is not enough either, because the next one can break a rule.
 
-[promptfoo](https://www.promptfoo.dev/) solves this with a YAML file that describes what to run and the checks that each answer must pass. **promptfoo4j** runs that file as JUnit tests, in pure Java, with `./mvnw test` and without installing Node.
+Evaluating generated text is not a new problem. Metrics such as [BLEU](https://aclanthology.org/P02-1040/), created for translations, and [ROUGE](https://aclanthology.org/W04-1013/), created for summaries, measure how many words an answer shares with a reference text. They are useful when you have a good reference, but they compare words and not meaning. "We are sorry for the delay" and "Please accept our apologies, your order is late" say almost the same thing, and they have almost no words in common. For this reason, this tutorial uses rules and a model as the judge.
+
+[promptfoo](https://www.promptfoo.dev/) follows this approach with a YAML file that describes what to run and the checks that each answer must pass. **promptfoo4j** runs that file as JUnit tests, in pure Java, with `./mvnw test` and without installing Node.
 
 By the end of this tutorial, you will understand:
 - How promptfoo combines prompts, models, and test cases in a matrix
@@ -60,7 +62,9 @@ The same kind of file can therefore answer different questions:
 - **Can we use a smaller or cheaper model?** Compare the models with the same prompt.
 - **Did something break?** Keep one prompt and one model, and run the test cases after every change.
 
-With promptfoo4j, each cell of the matrix is a JUnit test. In this tutorial, we start with the last question and then compare two prompts.
+With promptfoo4j, each cell of the matrix is a JUnit test. It supports part of the checks that promptfoo has. For example, promptfoo includes BLEU and ROUGE (`bleu` and `rouge-n`), but promptfoo4j 0.1.0 does not. A file that uses a check that is not supported fails with an error, so no check is skipped in silence.
+
+In this tutorial, we start with the last question and then compare two prompts.
 
 ## 3. Prerequisites
 
