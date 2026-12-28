@@ -52,6 +52,13 @@ Add the client generator and Moqu to the `pom.xml`:
 </dependency>
 ```
 
+Each extension has its own job, and both read the specs in `src/main/openapi` at build time:
+
+- **`quarkus-openapi-generator`** generates the REST client. For each spec, it creates the client interfaces and the model classes, so you inject a typed client instead of writing one by hand.
+- **`quarkus-openapi-generator-moqu-wiremock`** generates the mock. It turns the examples of each spec into WireMock stubs and serves them from an embedded server in dev mode and in tests.
+
+You can use the client extension alone, and it calls whatever URL you configure. When both are present, Moqu recognizes the client generated from each spec and points it at the matching mock.
+
 Now create the contract in `src/main/openapi/users-api.yaml`:
 
 ```yaml
